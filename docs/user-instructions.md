@@ -56,9 +56,11 @@ ollama pull mxbai-embed-large
 
 **LiteLLM:**
 ```bash
-export OPENAI_API_KEY=your_key
-# or
-export ANTHROPIC_API_KEY=your_key
+export OPENAI_API_KEY=your_key    # for openai/ models
+export ANTHROPIC_API_KEY=your_key # for anthropic/ models
+export ZAI_API_KEY=your_key       # for zai/ models (Z.AI / Zhipu)
+export MINIMAX_API_KEY=your_key   # for minimax/ models
+export MOONSHOT_API_KEY=your_key  # for moonshot/ models (Kimi)
 ```
 
 ### Configuration Commands
@@ -318,6 +320,49 @@ If vulnerabilities are discovered during authorized testing:
 | 4 | Follow coordinated disclosure practices |
 
 **Open Source Notice:** This software is provided "as is" without warranty. Contributors and maintainers assume no liability for misuse or damages.
+
+## Launcher Scripts
+
+Convenience launchers live in the project root. Each sources a `.env.*` file and performs pre-flight checks.
+
+### Ollama-Only (Fully Local)
+
+```bash
+ollama pull gemma4 && ollama pull qwen3-embedding:0.6b
+./run_ollama.sh "https://target.com" "Security assessment" 50
+```
+
+### Universal LiteLLM
+
+```bash
+export ZAI_API_KEY=your_key
+./run_litellm.sh "zai/glm-4.7" "https://target.com" "Security assessment" 50
+```
+
+### VibeProxy (GPT-5.4)
+
+```bash
+export OPENAI_API_KEY=your_key
+./run_vibeproxy.sh "https://target.com" "Security assessment" 50
+```
+
+### Benchmark Mode
+
+Compare the same task across multiple models:
+
+```bash
+export OPENAI_API_KEY=... ZAI_API_KEY=...
+
+# Sequential
+./run_benchmark.sh --models "openai/gpt-5.4,ollama/gemma4" \
+  --target "https://testfire.net/" --objective "Security assessment"
+
+# Parallel
+./run_benchmark.sh --models "openai/gpt-5.4,zai/glm-4.7,ollama/gemma4" \
+  --target "https://testfire.net/" --objective "Security assessment" --parallel
+```
+
+Reports are saved to `outputs/benchmarks/`.
 
 ## Additional Resources
 

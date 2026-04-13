@@ -236,9 +236,12 @@ def get_emitter(transport: str = None, operation_id: Optional[str] = None) -> Ev
     if transport is None:
         transport = os.environ.get("EVENT_TRANSPORT", "stdout")
 
+    if transport == "none":
+        class _NullEmitter:
+            def emit(self, event: Dict[str, Any]) -> None:
+                pass
+        return _NullEmitter()
     if transport == "stdout":
         return StdoutEventEmitter(operation_id=operation_id)
-    # Future: elif transport == "websocket": return WebSocketEventEmitter(operation_id)
     else:
-        # Default to stdout for unknown transports
         return StdoutEventEmitter(operation_id=operation_id)

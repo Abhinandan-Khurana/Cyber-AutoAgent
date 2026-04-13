@@ -60,6 +60,8 @@ EMBEDDING_DIMENSIONS: Dict[str, int] = {
     "cohere.embed-english-v3": 1024,
     "cohere.embed-multilingual-v3": 1024,
     "multi-qa-MiniLM-L6-cos-v1": 384,
+    "qwen3-embedding:0.6b": 1024,
+    "ollama/qwen3-embedding:0.6b": 1024,
 }
 MEM0_PROVIDER_MAP: Dict[str, str] = {
     "bedrock": "aws_bedrock",
@@ -76,6 +78,10 @@ MEM0_PROVIDER_MAP: Dict[str, str] = {
     "vllm": "vllm",
     "mistral": "huggingface",
     "sagemaker": "huggingface",
+    "ollama": "ollama",
+    "zai": "ollama",
+    "minimax": "ollama",
+    "moonshot": "ollama",
 }
 
 
@@ -849,7 +855,11 @@ class ConfigManager:
                     "embedding_dims": memory_config.embedder.dimensions,
                 },
             }
-            if mem0_provider == "aws_bedrock":
+            if mem0_provider == "ollama":
+                embedder_config["config"]["model"] = model_name
+                embedder_config["config"]["ollama_base_url"] = self.get_ollama_host()
+                embedder_config["config"].pop("embedding_dims", None)
+            elif mem0_provider == "aws_bedrock":
                 embedder_config["config"]["aws_region"] = memory_config.embedder.aws_region
             elif mem0_provider == "azure_openai":
                 embedder_config["config"]["model"] = model_name
@@ -859,6 +869,8 @@ class ConfigManager:
                     "azure_endpoint": os.getenv("AZURE_API_BASE"),
                     "api_version": os.getenv("AZURE_API_VERSION"),
                 }
+            elif mem0_provider == "openai":
+                embedder_config["config"]["model"] = model_name
         else:  # bedrock
             embedder_config = {
                 "provider": "aws_bedrock",
@@ -891,7 +903,12 @@ class ConfigManager:
                     "max_tokens": memory_config.llm.max_tokens,
                 },
             }
-            if mem0_llm_provider == "azure_openai":
+            if mem0_llm_provider == "ollama":
+                llm_config["config"]["model"] = model_name
+                llm_config["config"]["ollama_base_url"] = self.get_ollama_host()
+            elif mem0_llm_provider == "openai":
+                llm_config["config"]["model"] = model_name
+            elif mem0_llm_provider == "azure_openai":
                 llm_config["config"]["model"] = model_name
                 llm_config["config"]["azure_kwargs"] = {
                     "api_key": os.getenv("AZURE_API_KEY"),
@@ -1395,6 +1412,24 @@ class ConfigManager:
                 raise EnvironmentError(
                     "AWS region not configured for LiteLLM SageMaker models.\n"
                     "Set AWS_REGION or AWS_REGION_NAME environment variable."
+                )
+        elif model_id.startswith("zai/"):
+            if not os.getenv("ZAI_API_KEY"):
+                raise EnvironmentError(
+                    "ZAI_API_KEY not configured for Z.AI models. "
+                    "Set ZAI_API_KEY environment variable."
+                )
+        elif model_id.startswith("minimax/"):
+            if not os.getenv("MINIMAX_API_KEY"):
+                raise EnvironmentError(
+                    "MINIMAX_API_KEY not configured for MiniMax models. "
+                    "Set MINIMAX_API_KEY environment variable."
+                )
+        elif model_id.startswith("moonshot/"):
+            if not os.getenv("MOONSHOT_API_KEY"):
+                raise EnvironmentError(
+                    "MOONSHOT_API_KEY not configured for Moonshot/Kimi models. "
+                    "Set MOONSHOT_API_KEY environment variable."
                 )
         else:
             # No explicit prefix - LiteLLM will auto-detect based on available credentials

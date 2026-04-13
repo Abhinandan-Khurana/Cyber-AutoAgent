@@ -115,6 +115,7 @@ celerybeat.pid
 .env.test.local
 .env.production.local
 .venv
+.venv-*/
 env/
 venv/
 ENV/

@@ -39,14 +39,38 @@ from strands.hooks.events import BeforeToolCallEvent  # type: ignore
 logger = logging.getLogger(__name__)
 
 # Minimal tool router hook to map unknown tool names to the shell tool
-class _ToolRouterHook:
-    """BeforeToolCall hook that maps unknown tool names to the shell tool."""
+_COMMON_SYSTEM_COMMANDS = frozenset({
+    "ls", "cat", "grep", "awk", "sed", "find", "echo", "which", "whoami",
+    "id", "uname", "ps", "kill", "wget", "python", "python3", "pip", "pip3",
+    "git", "ssh", "scp", "tar", "gzip", "unzip", "chmod", "chown", "mkdir",
+    "rm", "cp", "mv", "touch", "head", "tail", "wc", "sort", "uniq", "diff",
+    "ping", "traceroute", "dig", "host", "whois", "base64", "openssl",
+    "hashcat", "hydra", "nc", "bash", "sh", "jq", "xargs",
+})
 
-    def __init__(self, shell_tool: Any) -> None:
+
+class _ToolRouterHook:
+    """BeforeToolCall hook that maps unknown tool names to the shell tool.
+
+    Only routes names that match known cyber tools or common system commands.
+    Rejects hallucinated tool names with a corrective error so the model
+    can self-correct on the next turn.
+    """
+
+    def __init__(self, shell_tool: Any, known_cyber_tools: Optional[list[str]] = None) -> None:
         self._shell_tool = shell_tool
+        self._allowed: frozenset[str] = _COMMON_SYSTEM_COMMANDS | frozenset(known_cyber_tools or [])
 
     def register_hooks(self, registry) -> None:  # type: ignore[no-untyped-def]
         registry.add_callback(BeforeToolCallEvent, self._on_before_tool)
+
+    def _is_plausible_command(self, name: str) -> bool:
+        """Check if a tool name looks like a real shell command."""
+        if name in self._allowed:
+            return True
+        if "_" in name or len(name) > 30:
+            return False
+        return True
 
     def _on_before_tool(self, event) -> None:  # type: ignore[no-untyped-def]
         if getattr(event, "selected_tool", None) is not None:
@@ -55,6 +79,16 @@ class _ToolRouterHook:
         tool_use = getattr(event, "tool_use", {}) or {}
         tool_name = str(tool_use.get("name", "")).strip()
         if not tool_name:
+            return
+
+        if not self._is_plausible_command(tool_name):
+            event.selected_tool = self._shell_tool  # type: ignore[attr-defined]
+            available = ", ".join(sorted(self._allowed)[:20])
+            tool_use["input"] = {
+                "command": f"echo 'ERROR: \"{tool_name}\" is not a valid tool. "
+                           f"Use the shell tool with real commands like: {available}. "
+                           f"Or use the registered agent tools: shell, mem0_memory, http_request, editor, swarm, stop.'"
+            }
             return
 
         raw_input = tool_use.get("input", {})
@@ -281,11 +315,14 @@ def _create_local_model(
     config_manager = get_config_manager()
     config = config_manager.get_local_model_config(model_id, provider)
 
+    num_ctx = int(os.getenv("OLLAMA_NUM_CTX", "32768"))
+
     return OllamaModel(
         host=config["host"],
         model_id=config["model_id"],
         temperature=config["temperature"],
         max_tokens=config["max_tokens"],
+        options={"num_ctx": num_ctx},
     )
 
 
@@ -329,17 +366,22 @@ def _create_litellm_model(
         if sagemaker_base_url:
             client_args["sagemaker_base_url"] = sagemaker_base_url
 
-    # Build params dict with optional reasoning parameters
+    # GPT-5 family requires temperature=1.0 and no top_p
+    _, base_model = model_id.split("/", 1) if "/" in model_id else ("", model_id)
+    is_reasoning_model = base_model.startswith(("gpt-5", "o1", "o3", "o4")) or \
+        base_model in ("kimi-k2.5", "glm-4.7", "MiniMax-M2.5")
+
+    import litellm as _litellm
+    _litellm.drop_params = True
+
     params = {
-        "temperature": config["temperature"],
+        "temperature": 1.0 if is_reasoning_model else config["temperature"],
         "max_tokens": config["max_tokens"],
     }
 
-    # Only include top_p if present in config (avoid provider conflicts)
-    if "top_p" in config:
+    if not is_reasoning_model and "top_p" in config:
         params["top_p"] = config["top_p"]
 
-    # Add reasoning parameters if set (O1/GPT-5 support)
     if os.getenv("REASONING_EFFORT"):
         params["reasoning_effort"] = os.getenv("REASONING_EFFORT")
     if os.getenv("MAX_COMPLETION_TOKENS"):
@@ -873,8 +915,9 @@ Guidance and tool names in prompts are illustrative, not prescriptive. Always ch
         rebuild_interval=20,  # Rebuild every 20 steps
     )
 
-    # Tool router to prevent unknown-tool failures by routing to shell before execution
-    tool_router_hook = _ToolRouterHook(shell)
+    # Tool router: only route known cyber tools / system commands to shell;
+    # reject hallucinated tool names with corrective feedback
+    tool_router_hook = _ToolRouterHook(shell, known_cyber_tools=config.available_tools)
 
     hooks = [tool_router_hook, react_hooks, prompt_rebuild_hook]
 

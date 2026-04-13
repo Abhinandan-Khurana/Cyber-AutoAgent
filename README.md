@@ -369,8 +369,21 @@ Cyber-AutoAgent supports multiple model providers for maximum flexibility:
 ### LiteLLM Provider (Universal)
 - **Best for**: Multi-provider flexibility, unified interface
 - **Requirements**: API keys for desired providers
-- **Supported**: 100+ models from OpenAI, Anthropic, Cohere, Google, Azure, etc.
+- **Supported**: 100+ models from OpenAI, Anthropic, Cohere, Google, Azure, Z.AI, MiniMax, Moonshot/Kimi, etc.
 - **Benefits**: Switch providers easily, fallback support, unified API
+
+### Cloud Provider Quick Reference
+
+| Provider | Model Prefix | API Key Variable | Example Model |
+|----------|-------------|-----------------|---------------|
+| OpenAI | `openai/` | `OPENAI_API_KEY` | `openai/gpt-5.4` |
+| Anthropic | `anthropic/` | `ANTHROPIC_API_KEY` | `anthropic/claude-4-sonnet` |
+| Google | `gemini/` | `GEMINI_API_KEY` | `gemini/gemini-2.5-flash` |
+| Azure | `azure/` | `AZURE_API_KEY` | `azure/your-deployment` |
+| Z.AI (Zhipu) | `zai/` | `ZAI_API_KEY` | `zai/glm-4.7` |
+| MiniMax | `minimax/` | `MINIMAX_API_KEY` | `minimax/MiniMax-M2.5` |
+| Moonshot/Kimi | `moonshot/` | `MOONSHOT_API_KEY` | `moonshot/kimi-k2.5` |
+| Cohere | `cohere/` | `COHERE_API_KEY` | `cohere/command-r-plus` |
 
 ### Comparison
 
@@ -502,21 +515,33 @@ export AWS_REGION=your_region
 LiteLLM supports 100+ model providers. Set the appropriate environment variables for your chosen provider:
 
 ```bash
-# For OpenAI models (GPT-4, GPT-3.5, etc.)
+# OpenAI models (GPT-4, GPT-5.4, etc.)
 export OPENAI_API_KEY=your_openai_key
-# Usage: --model "openai/gpt-4"
+# Usage: --model "openai/gpt-5.4"
 
-# For Google models (Gemini)
+# Google models (Gemini)
 export GEMINI_API_KEY=your_gemini_key
-# Usage: --model "gemini/gemini-pro"
+# Usage: --model "gemini/gemini-2.5-flash"
 
-# For Azure OpenAI
+# Azure OpenAI
 export AZURE_API_KEY=your_azure_key
 export AZURE_API_BASE=https://your-resource.openai.azure.com
 export AZURE_API_VERSION=2024-02-15-preview
 # Usage: --model "azure/your-deployment-name"
 
-# For Hugging Face
+# Z.AI (Zhipu) models
+export ZAI_API_KEY=your_zai_key
+# Usage: --model "zai/glm-4.7"
+
+# MiniMax models
+export MINIMAX_API_KEY=your_minimax_key
+# Usage: --model "minimax/MiniMax-M2.5"
+
+# Moonshot/Kimi models
+export MOONSHOT_API_KEY=your_moonshot_key
+# Usage: --model "moonshot/kimi-k2.5"
+
+# Hugging Face
 export HUGGINGFACE_API_KEY=your_hf_key
 # Usage: --model "huggingface/meta-llama/Llama-2-7b-chat-hf"
 ```
@@ -661,6 +686,93 @@ docker run --rm \
   --iterations 25
 ```
 
+## Launcher Scripts
+
+Convenience scripts for common configurations. All scripts live in the project root.
+
+### Ollama-Only Mode (Fully Local)
+
+Run entirely offline using local models via Ollama:
+
+```bash
+# Prerequisites
+ollama pull gemma4
+ollama pull qwen3-embedding:0.6b
+
+# Run assessment
+./run_ollama.sh "https://testfire.net/" "Security assessment" 50
+```
+
+Configuration: `.env.ollama` | LLM: `gemma4` | Embeddings: `qwen3-embedding:0.6b`
+
+### Universal LiteLLM Launcher
+
+Run with any LiteLLM-supported model by passing the model ID as the first argument:
+
+```bash
+# OpenAI via VibeProxy
+export OPENAI_API_KEY=your_key
+./run_litellm.sh "openai/gpt-5.4" "https://testfire.net/" "Security assessment" 50
+
+# Z.AI GLM
+export ZAI_API_KEY=your_key
+./run_litellm.sh "zai/glm-4.7" "https://testfire.net/" "Security assessment" 50
+
+# Moonshot Kimi
+export MOONSHOT_API_KEY=your_key
+./run_litellm.sh "moonshot/kimi-k2.5" "https://testfire.net/" "Security assessment" 50
+```
+
+Configuration: `.env.litellm` | Embeddings handled by Ollama locally.
+
+### VibeProxy Mode (GPT-5.4)
+
+For GPT-5.4 via [VibeProxy](https://github.com/automazeio/vibeproxy):
+
+```bash
+export OPENAI_API_KEY=your_key
+./run_vibeproxy.sh "https://testfire.net/" "Security assessment" 50
+```
+
+Configuration: `.env.vibeproxy` | Requires VibeProxy on `localhost:8318`.
+
+## Benchmark / Comparison Mode
+
+Compare the same assessment task across multiple models with a single command:
+
+```bash
+# Sequential (default) — runs models one-by-one
+./run_benchmark.sh \
+  --models "openai/gpt-5.4,ollama/gemma4" \
+  --target "https://testfire.net/" \
+  --objective "Security assessment" \
+  --iterations 50
+
+# Parallel — runs all models concurrently
+./run_benchmark.sh \
+  --models "openai/gpt-5.4,zai/glm-4.7,ollama/gemma4" \
+  --target "https://testfire.net/" \
+  --objective "Security assessment" \
+  --iterations 50 \
+  --parallel
+```
+
+**Prerequisites:** Export API keys for all cloud models before running. Ollama models need no API key — just a running Ollama server.
+
+```bash
+export OPENAI_API_KEY=...
+export ZAI_API_KEY=...
+export MOONSHOT_API_KEY=...
+```
+
+**Report output:** A Markdown comparison report is generated at `outputs/benchmarks/YYYYMMDD_HHMMSS_comparison.md` containing:
+
+| Section | Contents |
+|---------|----------|
+| Results table | Model, provider, status, steps, evidence, tools, memory ops, duration |
+| Rankings | Best by evidence count and step efficiency |
+| Per-model findings | Parsed vulnerability findings per model |
+
 ## Security
 
 By default, the agent runs as a non-root user (`cyberagent`) for security. This limits the agent's ability to install additional tools on the fly during execution. If you need the agent to install packages dynamically, you can override this at container start:
@@ -726,6 +838,7 @@ uv run pytest --cov=src
 cyber-autoagent/
 ├── src/                       # Source code
 │   ├── cyberautoagent.py      # Main entry point and CLI
+│   ├── benchmark_runner.py   # Multi-model benchmark orchestrator
 │   └── modules/               # Core modules (modular architecture)
 │       ├── agents/            # Agent implementations
 │       │   ├── cyber_autoagent.py  # Main Strands agent creation
@@ -761,6 +874,13 @@ cyber-autoagent/
 ├── pyproject.toml            # Dependencies and project config
 ├── uv.lock                   # Dependency lockfile
 ├── .env.example              # Environment configuration template
+├── .env.ollama               # Ollama-only mode config (gemma4)
+├── .env.litellm              # Universal LiteLLM provider config
+├── .env.vibeproxy            # VibeProxy + GPT-5.4 config
+├── run_ollama.sh             # Launcher: local Ollama mode
+├── run_litellm.sh            # Launcher: any LiteLLM model
+├── run_vibeproxy.sh          # Launcher: GPT-5.4 via VibeProxy
+├── run_benchmark.sh          # Launcher: multi-model benchmark
 ├── outputs/                  # Unified output directory (auto-created)
 │   └── <target>/            # Target-specific organization
 │       ├── OP_<id>/        # Operation-specific files
@@ -787,6 +907,10 @@ cyber-autoagent/
 | `src/modules/prompts/system.py` | AI prompts and configurations |
 | `src/modules/prompts/manager.py` | Langfuse prompt management |
 | `.env.example` | Environment configuration template |
+| `src/benchmark_runner.py` | Multi-model benchmark orchestrator |
+| `run_ollama.sh` | Launcher for local Ollama mode |
+| `run_litellm.sh` | Universal launcher for any LiteLLM model |
+| `run_benchmark.sh` | Benchmark launcher script |
 | `docker/docker-compose.yml` | Complete observability stack |
 | `docker/Dockerfile` | Agent container build |
 | `docs/architecture.md` | Technical architecture deep dive |

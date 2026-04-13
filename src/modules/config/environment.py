@@ -92,15 +92,16 @@ def auto_setup(skip_mem0_cleanup: bool = False) -> List[str]:
 
     print_status("Discovering cyber security tools...", "INFO")
 
-    # Emit structured event for React UI
     import json
+    _emit_cyber_events = os.environ.get("EVENT_TRANSPORT", "stdout") != "none"
 
     tool_discovery_event = {
         "type": "tool_discovery_start",
         "timestamp": datetime.now().isoformat(),
         "message": "Starting cybersecurity tool discovery",
     }
-    print(f"__CYBER_EVENT__{json.dumps(tool_discovery_event)}__CYBER_EVENT_END__")
+    if _emit_cyber_events:
+        print(f"__CYBER_EVENT__{json.dumps(tool_discovery_event)}__CYBER_EVENT_END__")
 
     # Check which tools are available and capture their binary paths
     cyber_tools = {
@@ -219,11 +220,11 @@ def auto_setup(skip_mem0_cleanup: bool = False) -> List[str]:
                 "binary": binary,
                 "path": tool_path,
             }
-            print(f"__CYBER_EVENT__{json.dumps(tool_event)}__CYBER_EVENT_END__")
+            if _emit_cyber_events:
+                print(f"__CYBER_EVENT__{json.dumps(tool_event)}__CYBER_EVENT_END__")
         else:
             print_status(f"○ {tool_name:<12} - {description} (not available)", "WARNING")
 
-            # Emit structured event for React UI
             tool_event = {
                 "type": "tool_unavailable",
                 "timestamp": datetime.now().isoformat(),
@@ -233,7 +234,8 @@ def auto_setup(skip_mem0_cleanup: bool = False) -> List[str]:
                 "binary": binary,
                 "path": None,
             }
-            print(f"__CYBER_EVENT__{json.dumps(tool_event)}__CYBER_EVENT_END__")
+            if _emit_cyber_events:
+                print(f"__CYBER_EVENT__{json.dumps(tool_event)}__CYBER_EVENT_END__")
 
     print_status(f"Environment ready. {len(available_tools)} cyber tools available.", "SUCCESS")
 
@@ -245,7 +247,8 @@ def auto_setup(skip_mem0_cleanup: bool = False) -> List[str]:
         "tool_count": len(available_tools),
         "message": f"Environment ready with {len(available_tools)} cybersecurity tools",
     }
-    print(f"__CYBER_EVENT__{json.dumps(env_ready_event)}__CYBER_EVENT_END__")
+    if _emit_cyber_events:
+        print(f"__CYBER_EVENT__{json.dumps(env_ready_event)}__CYBER_EVENT_END__")
     return available_tools
 
 
@@ -316,7 +319,7 @@ class TeeOutput:
                     self.log.write(self.line_buffer)
                     self.log.flush()
                 self.log.close()
-            except (OSError, AttributeError):
+            except (ValueError, OSError, AttributeError):
                 pass
 
     # Additional methods to fully mimic file objects

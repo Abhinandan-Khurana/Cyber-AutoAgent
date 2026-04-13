@@ -76,6 +76,8 @@ This directory contains comprehensive technical documentation for Cyber-AutoAgen
 | Production deployment | [deployment.md](deployment.md) |
 | Understanding UI architecture | [terminal-frontend.md](terminal-frontend.md) |
 | Optimizing prompts | [prompt_optimizer.md](prompt_optimizer.md) |
+| Multi-model comparison | [user-instructions.md](user-instructions.md#benchmark-mode) |
+| Launcher scripts | [user-instructions.md](user-instructions.md#launcher-scripts) |
 
 ## Getting Started
 
